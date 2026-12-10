@@ -131,10 +131,146 @@
     return out;
   }
 
+  // DecompressionStream('deflate-raw') 需要 Chrome 80 / Firefox 113 / Safari 16.4，
+  // 旧内核用下面的纯 JS 实现兜底，保证导入 DEFLATE 压缩的皮肤包仍可用。
+  var LENGTH_BASE = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258];
+  var LENGTH_EXTRA = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0];
+  var DIST_BASE = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577];
+  var DIST_EXTRA = [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13];
+  var CODE_LENGTH_ORDER = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
+
+  // 规范霍夫曼表：count[len] 为该长度码字数，symbols 按码值顺序排列（Puff 的构造方式）。
+  function huffmanTable(lengths) {
+    var count = new Array(16).fill(0);
+    var max = 0;
+    for (var i = 0; i < lengths.length; i++) {
+      count[lengths[i]]++;
+      if (lengths[i] > max) max = lengths[i];
+    }
+    count[0] = 0;
+    var offsets = new Array(max + 1);
+    offsets[1] = 0;
+    for (var len = 1; len < max; len++) offsets[len + 1] = offsets[len] + count[len];
+    var symbols = [];
+    for (var symbol = 0; symbol < lengths.length; symbol++) {
+      if (lengths[symbol]) symbols[offsets[lengths[symbol]]++] = symbol;
+    }
+    return { count: count, symbols: symbols };
+  }
+
+  function inflateRawJS(data) {
+    var pos = 0, bitBuf = 0, bitCnt = 0;
+    var out = new Uint8Array(Math.max(1024, data.length * 3));
+    var outLen = 0;
+    var fixedLit, fixedDist;
+
+    function bits(n) {
+      while (bitCnt < n) { bitBuf |= data[pos++] << bitCnt; bitCnt += 8; }
+      var value = bitBuf & ((1 << n) - 1);
+      bitBuf >>>= n;
+      bitCnt -= n;
+      return value;
+    }
+
+    function decode(table) {
+      var code = 0, first = 0, index = 0;
+      for (var len = 1; len <= 15; len++) {
+        code |= bits(1);
+        var count = table.count[len];
+        if (code - count < first) return table.symbols[index + (code - first)];
+        index += count;
+        first = (first + count) << 1;
+        code <<= 1;
+      }
+      throw new Error('deflate: 无效的霍夫曼编码');
+    }
+
+    function ensure(n) {
+      if (outLen + n <= out.length) return;
+      var next = new Uint8Array(Math.max(out.length * 2, outLen + n));
+      next.set(out.subarray(0, outLen));
+      out = next;
+    }
+
+    function block(litTable, distTable) {
+      for (;;) {
+        var symbol = decode(litTable);
+        if (symbol < 256) { ensure(1); out[outLen++] = symbol; continue; }
+        if (symbol === 256) return;
+        symbol -= 257;
+        if (symbol >= 29) throw new Error('deflate: 长度码无效');
+        var length = LENGTH_BASE[symbol] + bits(LENGTH_EXTRA[symbol]);
+        var distSymbol = decode(distTable);
+        if (distSymbol >= 30) throw new Error('deflate: 距离码无效');
+        var dist = DIST_BASE[distSymbol] + bits(DIST_EXTRA[distSymbol]);
+        if (dist > outLen) throw new Error('deflate: 距离越界');
+        ensure(length);
+        for (var k = 0; k < length; k++) { out[outLen] = out[outLen - dist]; outLen++; }
+      }
+    }
+
+    var last = 0;
+    while (!last) {
+      last = bits(1);
+      var type = bits(2);
+      if (type === 0) {
+        // 存储块：丢弃当前字节剩余位后按 LEN 直接拷贝
+        bitBuf = 0;
+        bitCnt = 0;
+        var storedLen = data[pos] | (data[pos + 1] << 8);
+        pos += 4; // LEN + NLEN
+        ensure(storedLen);
+        out.set(data.subarray(pos, pos + storedLen), outLen);
+        outLen += storedLen;
+        pos += storedLen;
+      } else if (type === 1) {
+        if (!fixedLit) {
+          var litLengths = [], i;
+          for (i = 0; i < 144; i++) litLengths[i] = 8;
+          for (; i < 256; i++) litLengths[i] = 9;
+          for (; i < 280; i++) litLengths[i] = 7;
+          for (; i < 288; i++) litLengths[i] = 8;
+          var distLengths = [];
+          for (i = 0; i < 30; i++) distLengths[i] = 5;
+          fixedLit = huffmanTable(litLengths);
+          fixedDist = huffmanTable(distLengths);
+        }
+        block(fixedLit, fixedDist);
+      } else if (type === 2) {
+        var hlit = bits(5) + 257;
+        var hdist = bits(5) + 1;
+        var hclen = bits(4) + 4;
+        var codeLengths = new Array(19).fill(0);
+        for (var c = 0; c < hclen; c++) codeLengths[CODE_LENGTH_ORDER[c]] = bits(3);
+        var codeTable = huffmanTable(codeLengths);
+        var lengths = [];
+        while (lengths.length < hlit + hdist) {
+          var sym = decode(codeTable);
+          if (sym < 16) lengths.push(sym);
+          else if (sym === 16) {
+            var prev = lengths[lengths.length - 1] || 0;
+            for (var repeat = 3 + bits(2); repeat > 0; repeat--) lengths.push(prev);
+          } else if (sym === 17) {
+            for (var repeat17 = 3 + bits(3); repeat17 > 0; repeat17--) lengths.push(0);
+          } else {
+            for (var repeat18 = 11 + bits(7); repeat18 > 0; repeat18--) lengths.push(0);
+          }
+        }
+        block(huffmanTable(lengths.slice(0, hlit)), huffmanTable(lengths.slice(hlit)));
+      } else {
+        throw new Error('deflate: 无效的块类型');
+      }
+    }
+    return out.slice(0, outLen);
+  }
+
   function inflateRaw(data) {
-    var ds = new DecompressionStream('deflate-raw');
-    return new Response(new Blob([data]).stream().pipeThrough(ds)).arrayBuffer()
-      .then(function (buf) { return new Uint8Array(buf); });
+    if (typeof DecompressionStream === 'function') {
+      var ds = new DecompressionStream('deflate-raw');
+      return new Response(new Blob([data]).stream().pipeThrough(ds)).arrayBuffer()
+        .then(function (buf) { return new Uint8Array(buf); });
+    }
+    return Promise.resolve().then(function () { return inflateRawJS(data); });
   }
 
   global.createZip = createZip;

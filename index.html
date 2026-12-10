@@ -1,77 +1,305 @@
-<!DOCTYPE html>
-<html lang="zh-CN" class="mdui-theme-auto">
+﻿<!DOCTYPE html>
+<html lang="zh-CN" class="mdui-theme-dark">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <link rel="icon" type="image/png" href="./static/nekoskin.png">
-  <title>我的世界基岩版皮肤包创建器 - 在线制作 .mcpack 皮肤包 | MCNeko</title>
+  <title>我的世界基岩版皮肤包创建器 - 在线制作 .mcpack 皮肤包 | MCNeko - Minecraft(我的世界)MCNeko中文论坛</title>
   <meta name="description" content="免费在线制作我的世界基岩版皮肤包：3D 皮肤预览、纤细/经典模型自动识别、输入 Java 版用户名一键导入皮肤、导出 .mcpack 直接导入游戏。支持手机和电脑，纯浏览器本地处理，不上传任何文件，还能导入别人的皮肤包进行编辑。">
   <meta name="keywords" content="我的世界,皮肤包,基岩版,mcpack,皮肤编辑器,在线皮肤包制作,minecraft skin pack,皮肤包生成器,基岩版皮肤,MC皮肤,3D皮肤预览,导入皮肤包">
   <meta name="robots" content="index,follow">
-  <meta property="og:title" content="我的世界基岩版皮肤包创建器 - 免费在线制作 .mcpack">
+  <meta property="og:title" content="我的世界基岩版皮肤包创建器 - 免费在线制作 .mcpack - Minecraft(我的世界)MCNeko中文论坛">
   <meta property="og:description" content="浏览器里 3D 预览皮肤、自动识别纤细模型、按用户名导入正版皮肤，一键导出 .mcpack 皮肤包。手机电脑都能用，无需安装任何软件。">
   <meta property="og:type" content="website">
   <link rel="canonical" href="https://www.mcneko.com/tools/skinpack">
-  <script type="text/javascript">
-    (function(c,l,a,r,i,t,y){
-      c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
-      t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
-      y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
-    })(window, document, "clarity", "script", "o11hourj5x");
+  <script src="/static/js/clarity.js"></script>
+  <link rel="preconnect" href="https://cdn.jsdmirror.com" crossorigin>
+  <script>
+    // 界面像素字体：不用 CSS @font-face 直连，改为手动 fetch + FontFace 加载。
+    // 请求失败自动重试，最多请求 10 次；加载成功后不再重复请求。
+    (function () {
+      var FONT_URLS = {
+        FusionPixelJA: 'https://cdn.jsdmirror.com/gh/nkqa/homepage@main/static/fonts/fusion-pixel-12px-proportional-ja.ttf.woff2',
+        FusionPixelHans: 'https://cdn.jsdmirror.com/gh/nkqa/homepage@main/static/fonts/fusion-pixel-12px-proportional-zh_hans.otf.woff2',
+        FusionPixelHant: 'https://cdn.jsdmirror.com/gh/nkqa/homepage@main/static/fonts/fusion-pixel-12px-proportional-zh_hant.otf.woff2',
+        FusionFallbackJA: 'https://cdn.jsdmirror.com/gh/nkqa/homepage@main/static/fonts/Unifont-JP.woff2',
+        FusionFallbackHans: 'https://cdn.jsdmirror.com/gh/nkqa/homepage@main/static/fonts/Unifont-T.woff2',
+        FusionFallbackHant: 'https://cdn.jsdmirror.com/gh/nkqa/homepage@main/static/fonts/Unifont.woff2'
+      };
+      var MAX_ATTEMPTS = 10;  // 最多请求 10 次
+      var TIMEOUT = 15000;    // 单次请求超时，避免网络卡住时一直等
+      var RETRY_DELAY = 1000; // 失败后的重试间隔
+      var states = {};        // family -> loading / loaded / failed
+
+      async function attemptLoad(family) {
+        for (var attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+          try {
+            var controller = new AbortController();
+            var timer = setTimeout(function () { controller.abort(); }, TIMEOUT);
+            var buffer;
+            try {
+              var res = await fetch(FONT_URLS[family], { signal: controller.signal });
+              if (!res.ok) throw new Error('HTTP ' + res.status);
+              buffer = await res.arrayBuffer();
+            } finally {
+              clearTimeout(timer);
+            }
+            var face = new FontFace(family, buffer, { display: 'swap' });
+            await face.load();
+            document.fonts.add(face);
+            states[family] = 'loaded';
+            return;
+          } catch (err) {
+            if (attempt === MAX_ATTEMPTS) {
+              states[family] = 'failed';
+              console.warn('字体加载失败（已请求 ' + MAX_ATTEMPTS + ' 次）：' + family, err);
+              return;
+            }
+            await new Promise(function (r) { setTimeout(r, RETRY_DELAY); });
+          }
+        }
+      }
+
+      function loadFont(family) {
+        if (states[family]) return; // 加载中、已成功或已放弃，都不再请求
+        states[family] = 'loading';
+        attemptLoad(family);
+      }
+
+      // 与 CSS 中 --fusion-pixel-font 的按语言字形规则保持一致
+      function fontsForLang(lang) {
+        if (lang === 'ja' || lang === 'ja_cn') return ['FusionPixelJA', 'FusionFallbackJA'];
+        if (lang === 'zh_hant' || lang === 'yue' || lang === 'lzh') return ['FusionPixelHant', 'FusionFallbackHant'];
+        return ['FusionPixelHans', 'FusionFallbackHans'];
+      }
+      function loadCurrentFonts() {
+        fontsForLang(document.documentElement.dataset.fontLang || '').forEach(loadFont);
+      }
+      loadCurrentFonts();
+      // i18n.js 在语言初始化与切换时改写 data-font-lang，切到新字形时才加载对应字体
+      new MutationObserver(loadCurrentFonts).observe(document.documentElement, { attributes: true, attributeFilter: ['data-font-lang'] });
+    })();
   </script>
   <link rel="stylesheet" href="https://cdn.jsdmirror.com/npm/mdui@2/mdui.css">
+  <link rel="stylesheet" href="https://gstatic.aby.pub/css2?family=Material+Symbols+Outlined:FILL@0..1&display=swap">
   <script src="https://cdn.jsdmirror.com/npm/mdui@2/mdui.global.js"></script>
+  <script>mdui.setColorScheme('#ff9800');</script>
   <script src="./static/js/zip.js"></script>
   <script src="https://cdn.jsdmirror.com/npm/skinview3d@3/bundles/skinview3d.bundle.js"></script>
   <style>
-    body { display: flex; flex-direction: column; align-items: center; padding: 88px 16px 48px; }
-    mdui-top-app-bar { position: fixed; top: 0; z-index: 10; width: 100%; }
-    .card { width: 100%; max-width: 560px; }
-    .about-collapse { display: block; }
-    .about-heading { display: flex; justify-content: center; position: relative; width: 100%; }
-    .about-content { box-sizing: border-box; width: calc(100% - 16px); margin: 8px; padding: 8px 16px 16px; line-height: 1.7; text-align: left; }
-    .stage { display: flex; align-items: center; justify-content: center; gap: 4px; min-height: 320px; }
-    .stage > * { flex-shrink: 0; }
-    .stage canvas { flex-shrink: 1; min-width: 0; max-width: 256px; height: auto; aspect-ratio: 4 / 5; }
-    .counter { text-align: center; color: var(--mdui-color-on-surface-variant); margin-top: 4px; }
-    .skin-warning { margin-bottom: 8px; text-align: center; color: var(--mdui-color-error); }
-    .add-tile { flex-shrink: 1; min-width: 0; width: 256px; max-width: 100%; aspect-ratio: 4 / 5; border: 2px dashed var(--mdui-color-outline); border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: var(--mdui-color-on-surface-variant); text-align: center; cursor: pointer; user-select: none; }
-    .add-tile:active { background: var(--mdui-color-surface-container-highest); }
+    /* 界面字体：fusion-pixel 像素字体，与参考项目一致，按当前界面语言的区域字形切换。
+       html[data-font-lang] 由 i18n.js 在语言初始化与切换时写入：
+       ja / ja_cn → ja 字形；zh_hant / yue / lzh → zh_hant 字形；
+       ko → 简体字形 + 系统韩文字体；zh_hans 与列表外的语言 → zh_hans 字形。
+       字体本身由 <head> 里的脚本用 fetch + FontFace 加载（失败自动重试），
+       这里只负责声明 @font-face 之外的字体族映射。 */
+    :root {
+      --fusion-pixel-font: 'FusionPixelHans', 'FusionFallbackHans', "Microsoft YaHei", sans-serif;
+    }
+    :root[data-font-lang="ja"], :root[data-font-lang="ja_cn"] {
+      --fusion-pixel-font: 'FusionPixelJA', 'FusionFallbackJA', "Microsoft YaHei", sans-serif;
+    }
+    :root[data-font-lang="zh_hant"], :root[data-font-lang="yue"], :root[data-font-lang="lzh"] {
+      --fusion-pixel-font: 'FusionPixelHant', 'FusionFallbackHant', "Microsoft YaHei", sans-serif;
+    }
+    :root[data-font-lang="zh_hans"], :root[data-font-lang="lzh_hans"] {
+      --fusion-pixel-font: 'FusionPixelHans', 'FusionFallbackHans', "Microsoft YaHei", sans-serif;
+    }
+    :root[data-font-lang="ko"] {
+      --fusion-pixel-font: 'FusionPixelHans', 'FusionFallbackHans', 'Malgun Gothic', "Microsoft YaHei", sans-serif;
+    }
+    /* 像素字体没有多级字重，固定 normal 防止浏览器合成加粗导致字形发虚。 */
+    body {
+      font-family: var(--fusion-pixel-font);
+      font-weight: normal;
+    }
+    button, input, textarea, select {
+      font-family: var(--fusion-pixel-font);
+      font-weight: normal;
+    }
+    :root {
+      color-scheme: dark;
+      color: rgb(var(--mdui-color-on-background, 230, 225, 229));
+      background: rgb(var(--mdui-color-background, 28, 27, 31));
+    }
+    * { box-sizing: border-box; }
+    a { color: rgb(var(--mdui-color-primary)); }
+    body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; }
+    .topbar { position: sticky; top: 0; z-index: 10; width: 100%; min-height: 72px; padding: 16px 34px; background: rgb(var(--mdui-color-surface)); }
+    .brand { flex: 0 1 auto; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 23px; font-weight: 800; line-height: 1.2; color: rgb(var(--mdui-color-primary)); text-decoration: none; }
+    .bar-spacer { flex: 1 1 0; min-width: 0; }
+    .page { width: 100%; padding: 36px 34px; }
+    .intro { margin: 0 0 26px; }
+    .eyebrow { font-size: 12px; letter-spacing: 2px; font-weight: 700; color: rgb(var(--mdui-color-primary)); }
+    .intro h1 { margin: 8px 0; font-size: 38px; line-height: 1.2; }
+    /* 图标与壁纸站一致：Material Symbols Outlined；图标按钮 40px 圆形，窄屏 36px */
+    .material-symbols-outlined { font-family: 'Material Symbols Outlined'; font-weight: normal; font-style: normal; font-size: 24px; line-height: 1; letter-spacing: normal; text-transform: none; display: inline-block; white-space: nowrap; direction: ltr; font-feature-settings: 'liga'; -webkit-font-smoothing: antialiased; }
+    .add-tile-icon { font-size: 48px; }
+    .topbar mdui-button[icon-only] { flex: 0 0 40px; width: 40px; min-width: 40px; max-width: 40px; height: 40px; padding: 0; margin: 0; --shape-corner: 50%; }
+    .topbar mdui-button[icon-only]::part(button) { width: 40px; min-width: 40px; max-width: 40px; height: 40px; padding: 0; margin: 0; border-radius: 50%; }
+    .topbar mdui-button[icon-only] .material-symbols-outlined { width: 24px; height: 24px; font-size: 24px; }
+    .workspace { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 22px; align-items: start; }
+    .workspace > * { min-width: 0; }
+    .card { display: block; width: 100%; padding: 18px; --shape-corner: var(--mdui-shape-corner-large); }
+    .export-column > .card { display: block; }
+    /* 网站信息与使用说明：折叠面板，结构与样式对齐 3d-totem-generator 的 site-information */
+    .site-information { margin-top: 26px; padding-top: 20px; border-top: 1px solid rgb(var(--mdui-color-outline-variant)); }
+    .site-information > h2 { margin: 0 0 12px; font-size: 16px; font-weight: normal; }
+    .information-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+    .info-disclosure { min-width: 0; border: 1px solid rgb(var(--mdui-color-outline-variant)); border-radius: var(--mdui-shape-corner-medium); }
+    .info-disclosure summary { padding: 14px 18px; color: rgb(var(--mdui-color-primary)); cursor: pointer; font-size: 14px; line-height: 1.5; }
+    .info-disclosure summary:hover { background-color: rgb(var(--mdui-color-surface-container-low)); }
+    .info-disclosure summary:focus { outline: 2px solid rgb(var(--mdui-color-primary)); outline-offset: 2px; }
+    .info-body { padding: 0 18px 14px; overflow-wrap: break-word; }
+    .info-title { margin: 18px 0 8px; font-size: 15px; font-weight: normal; letter-spacing: .5px; color: rgb(var(--mdui-color-on-surface)); }
+    .info-title:first-child { margin-top: 6px; }
+    .info-line { margin: 0 0 5px; font-size: 13.5px; line-height: 1.55; color: rgb(var(--mdui-color-on-surface-variant)); }
+    .info-line a { color: rgb(var(--mdui-color-primary)); text-decoration: none; }
+    .info-line a:hover { text-decoration: underline; }
+    .stage { position: relative; display: flex; align-items: center; justify-content: center; min-height: 320px; }
+    /* 左右切换按钮改为绝对定位叠在预览两侧，不再挤占横向空间，
+       窄屏时画布能占满整行；画布与导入磁贴放在同一条轨道里确定宽度。 */
+    .stage-track { position: relative; display: flex; align-items: center; justify-content: center; min-width: 0; max-width: 100%; }
+    .stage-track > mdui-button-icon { position: absolute; top: 50%; transform: translateY(-50%); z-index: 1; }
+    /* 左右切换放在预览框外面（预览宽 256px），但不越过外层卡片；
+       窄屏空间不足时逐步收紧间距，最后再退回贴住预览框内缘。 */
+    #prev { right: calc(100% + 8px); left: auto; }
+    #next { left: calc(100% + 8px); right: auto; }
+    /* skinview3d 会给 canvas 写内联的 width/height 像素值；空间不足时宽度被收缩、
+       高度仍固定，画面就被横向压扁。强制高度按 4:5 比例跟随宽度，整体等比缩小。 */
+    .stage canvas { flex-shrink: 1; min-width: 0; max-width: 256px; height: auto !important; aspect-ratio: 4 / 5; }
+    .counter { text-align: center; color: rgb(var(--mdui-color-on-surface-variant)); margin-top: 4px; }
+    .skin-warning { margin-bottom: 8px; text-align: center; color: rgb(var(--mdui-color-error)); }
+    .site-footer { width: 100%; margin-top: auto; padding: 20px 34px; text-align: center; font-size: 13px; line-height: 1.7; border-top: 1px solid rgb(var(--mdui-color-outline-variant)); color: rgb(var(--mdui-color-on-surface-variant)); }
+    .site-footer a { color: inherit; }
+    .footer-sep { margin: 0 .55em; }
+    .add-tile { flex-shrink: 1; min-width: 0; width: 256px; max-width: 100%; aspect-ratio: 4 / 5; border: 2px dashed rgb(var(--mdui-color-outline)); border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: rgb(var(--mdui-color-on-surface-variant)); text-align: center; cursor: pointer; user-select: none; }
+    .add-tile:active { background: rgb(var(--mdui-color-surface-container-highest)); }
+    .add-tile-text { line-height: 1.6; padding: 0 8px; }
+    /* aspect-ratio 需要 Chrome 88 / Firefox 89 / Safari 15，旧内核用固定高度兜底
+       （canvas 自带 256x320 属性比例，不受影响）。 */
+    @supports not (aspect-ratio: 4 / 5) {
+      .add-tile { min-height: 320px; }
+    }
     .hidden { display: none; }
     .row { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
     mdui-text-field { width: 100%; }
-    .export-area { margin-top: 16px; display: flex; justify-content: flex-end; }
+    .edition-select { flex: 0 0 152px; width: 152px; }
+    #fetchBtn { margin-left: auto; }
+    .export-area { margin-top: 16px; display: flex; flex-direction: column; }
+    #exportBtn { width: 100%; }
+    mdui-button[loading] { cursor: progress; }
+    mdui-button::part(loading) { color: rgb(var(--mdui-color-primary)); }
+    .topbar-actions { display: flex; align-items: center; flex: 0 0 auto; gap: 4px; }
+    .language-dropdown { flex: 0 0 auto; }
+    .topbar mdui-button[icon-only] { width: 40px; height: 40px; min-width: 40px; --shape-corner: 50%; }
+    .topbar mdui-button[icon-only]::part(button) { width: 40px; height: 40px; min-width: 40px; padding: 0; }
+    /* 语言菜单项较多，视口高度不足时在菜单内部滚动，避免底部项目被裁掉。
+       与基准一致：最多 min(60vh, 360px)，超出部分在菜单内滚动。 */
+    .language-menu {
+      max-height: min(60vh, 360px);
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
+    /* 下拉菜单限高，与基准项目一致：最多 min(320px, 40vh)，超出部分在菜单内滚动。 */
+    mdui-select::part(menu) {
+      max-height: min(320px, 40vh);
+      max-height: min(320px, 40dvh);
+      overflow-y: auto;
+      overscroll-behavior-y: contain;
+    }
+    @media (max-width: 720px) {
+      .topbar { min-height: 56px; padding: 10px 12px; }
+      .brand { font-size: 18px; }
+      .intro { margin-bottom: 16px; }
+      .intro h1 { margin: 4px 0; font-size: 26px; }
+      .topbar mdui-button[icon-only] { flex-basis: 36px; width: 36px; min-width: 36px; max-width: 36px; height: 36px; }
+      .topbar mdui-button[icon-only]::part(button) { width: 36px; min-width: 36px; max-width: 36px; height: 36px; }
+      .topbar mdui-button[icon-only] .material-symbols-outlined { width: 20px; height: 20px; font-size: 20px; }
+      #prev { right: calc(100% + 2px); }
+      #next { left: calc(100% + 2px); }
+      .page { padding: 16px 12px; }
+      .workspace { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+      .information-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+      .site-information { margin-top: 20px; }
+      .card { padding: 12px; }
+      .site-footer { padding: 14px 12px; font-size: 12px; }
+      .row { gap: 12px; }
+      #skinName, #mcUser { min-width: 0 !important; }
+    }
+    @media (max-width: 420px) {
+      .edition-select { flex-basis: 120px; width: 120px; }
+      #fetchBtn { width: 100%; }
+    }
+    /* 极窄屏：外侧已无空间，按钮退回贴住预览框内缘，仍不越过外层卡片。 */
+    @media (max-width: 380px) {
+      #prev { right: auto; left: 0; }
+      #next { left: auto; right: 0; }
+    }
+
+    /* 与壁纸生成器保持一致：小屏整站缩到 94%，zoom 只改显示尺寸，不影响导出皮肤包的像素。 */
+    @media (max-width: 720px) {
+      html { zoom: .94; }
+    }
   </style>
 </head>
 <body>
-  <mdui-top-app-bar variant="small" scroll-behavior="elevate">
-    <mdui-top-app-bar-title>我的世界皮肤包创建器</mdui-top-app-bar-title>
-    <a slot="end" href="https://github.com/MCNeko-Forum/skinpack" target="_blank" rel="nofollow noopener noreferrer" aria-label="打开 GitHub 仓库" title="GitHub 仓库" style="display:inline-flex;color:inherit;text-decoration:none">
-      <mdui-button-icon aria-label="GitHub 仓库">
-        <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="currentColor"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56v-2.17c-3.2.7-3.87-1.54-3.87-1.54-.53-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.71.08-.71 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.56-.29-5.25-1.28-5.25-5.7 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.47.11-3.06 0 0 .97-.31 3.18 1.18a11.05 11.05 0 0 1 5.8 0c2.21-1.49 3.18-1.18 3.18-1.18.63 1.59.23 2.77.11 3.06.74.81 1.19 1.84 1.19 3.1 0 4.43-2.7 5.41-5.27 5.69.41.36.78 1.08.78 2.18v3.23c0 .31.21.67.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z"/></svg>
-      </mdui-button-icon>
-    </a>
+  <mdui-top-app-bar class="topbar" variant="small" scroll-behavior="elevate">
+    <span class="brand" data-i18n="appTitle">我的世界皮肤包创建器</span>
+    <mdui-top-app-bar-title class="bar-spacer"></mdui-top-app-bar-title>
+    <div class="topbar-actions">
+    <mdui-dropdown class="language-dropdown">
+      <mdui-button slot="trigger" variant="text" icon-only aria-label="语言：简体中文">
+        <mdui-tooltip content="语言：简体中文"><span class="material-symbols-outlined">translate</span></mdui-tooltip>
+      </mdui-button>
+      <mdui-menu class="language-menu" selects="single" value="zh_hans">
+        <mdui-menu-item value="zh_hans" selected>简体中文</mdui-menu-item>
+        <mdui-menu-item value="zh_meme">梗体中文</mdui-menu-item>
+        <mdui-menu-item value="zh_hant">繁體中文</mdui-menu-item>
+        <mdui-menu-item value="yue">粵語</mdui-menu-item>
+        <mdui-menu-item value="lzh">文言</mdui-menu-item>
+        <mdui-menu-item value="lzh_hans">简体文言</mdui-menu-item>
+        <mdui-menu-item value="ja">日本語</mdui-menu-item>
+        <mdui-menu-item value="ja_cn">偽中国語</mdui-menu-item>
+        <mdui-menu-item value="ko">한국어</mdui-menu-item>
+        <mdui-menu-item value="en_us">English (US)</mdui-menu-item>
+        <mdui-menu-item value="ru">Русский</mdui-menu-item>
+        <mdui-menu-item value="id">Bahasa Indonesia</mdui-menu-item>
+        <mdui-menu-item value="de">Deutsch</mdui-menu-item>
+      </mdui-menu>
+    </mdui-dropdown>
+    </div>
   </mdui-top-app-bar>
 
-  <mdui-card variant="outlined" class="card" style="padding:24px">
-    <!-- 上方：皮肤展示区 -->
-    <div id="skinWarning" class="skin-warning hidden">该皮肤可能无法正常显示</div>
-    <div class="stage">
-      <mdui-button-icon id="prev" disabled>
-        <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M15.41 7.41 14 6l-6 6 6 6 1.41-1.41L10.83 12z"/></svg>
-      </mdui-button-icon>
-
-      <canvas id="viewer" class="hidden" width="256" height="320"></canvas>
-
-      <!-- 最后"一页"：大面积导入按钮（皮肤或皮肤包） -->
-      <div id="addTile" class="add-tile">
-        <svg viewBox="0 0 24 24" width="48" height="48" fill="currentColor"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6z"/></svg>
-        <div>导入皮肤 <b>或</b> 导入皮肤包</div>
+  <main class="page">
+    <div class="intro">
+      <div>
+        <div class="eyebrow">MINECRAFT SKIN PACK CREATOR</div>
+        <h1 data-i18n="appTitle">我的世界皮肤包创建器</h1>
       </div>
+    </div>
+    <div class="workspace">
+  <mdui-card variant="outlined" class="card">
+    <!-- 上方：皮肤展示区 -->
+    <div id="skinWarning" class="skin-warning hidden" data-i18n="skinWarning">该皮肤可能无法正常显示</div>
+    <div class="stage">
+      <div class="stage-track">
+        <mdui-button-icon id="prev" disabled>
+          <span class="material-symbols-outlined">chevron_left</span>
+        </mdui-button-icon>
 
-      <mdui-button-icon id="next" disabled>
-        <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M8.59 16.59 10 18l6-6-6-6-1.41 1.41L13.17 12z"/></svg>
-      </mdui-button-icon>
+        <canvas id="viewer" class="hidden" width="256" height="320"></canvas>
+
+        <!-- 最后"一页"：大面积导入按钮（皮肤或皮肤包） -->
+        <div id="addTile" class="add-tile">
+          <span class="material-symbols-outlined add-tile-icon">add</span>
+          <div class="add-tile-text"><span data-i18n="addTileA">导入皮肤</span> <b data-i18n="addTileOr">或</b> <span data-i18n="addTileB">导入皮肤包</span></div>
+        </div>
+
+        <mdui-button-icon id="next" disabled>
+          <span class="material-symbols-outlined">chevron_right</span>
+        </mdui-button-icon>
+      </div>
     </div>
     <div class="counter" id="counter"></div>
 
@@ -79,74 +307,150 @@
 
     <div class="row">
       <mdui-button id="delBtn" variant="text" disabled style="margin-left:auto">
-        <svg slot="icon" viewBox="0 0 24 24" fill="currentColor"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14z"/></svg>
-        删除当前
+        <span class="material-symbols-outlined" slot="icon">delete</span>
+        <span data-i18n="deleteCurrent">删除当前</span>
       </mdui-button>
     </div>
 
     <div class="row" style="margin-top:16px">
-      <mdui-text-field id="skinName" label="皮肤名称" placeholder="例如：小蓝" style="flex:1;min-width:200px"></mdui-text-field>
+      <mdui-text-field id="skinName" label="皮肤名称" placeholder="例如：小蓝" data-i18n-label="skinNameLabel" data-i18n-placeholder="skinNamePlaceholder" style="flex:1;min-width:200px"></mdui-text-field>
     </div>
     <div class="row" style="margin-top:8px">
-      <span>纤细皮肤</span>
+      <span data-i18n="slimLabel">纤细皮肤</span>
       <mdui-switch id="slim"></mdui-switch>
     </div>
     <div class="row" style="margin-top:16px">
-      <mdui-text-field id="mcUser" label="Java 版用户名导入" placeholder="例如：Notch" style="flex:1;min-width:160px"></mdui-text-field>
+      <mdui-select id="mcEdition" value="java" class="edition-select">
+        <mdui-menu-item value="java"><span data-i18n="editionJava">Java 版</span></mdui-menu-item>
+        <mdui-menu-item value="bedrock"><span data-i18n="editionBedrock">基岩版</span></mdui-menu-item>
+      </mdui-select>
+      <mdui-text-field id="mcUser" label="用户名导入" placeholder="例如：Notch" data-i18n-label="usernameLabel" style="flex:1;min-width:120px"></mdui-text-field>
       <mdui-button id="fetchBtn" variant="tonal">
-        <svg slot="icon" viewBox="0 0 24 24" fill="currentColor"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2z"/></svg>
-        下载皮肤
+        <span class="material-symbols-outlined" slot="icon">download</span>
+        <span data-i18n="downloadSkin">下载皮肤</span>
       </mdui-button>
     </div>
     <input type="file" id="fileInput" accept=".png,.jpg,.jpeg,.webp,.mcpack,.zip" multiple class="hidden">
   </mdui-card>
 
-  <!-- 下方：皮肤包名称区 -->
-  <mdui-card variant="filled" class="card" style="padding:24px;margin-top:24px">
-    <mdui-text-field id="packName" variant="outlined" label="皮肤包名称（导出的 .mcpack 文件名）" placeholder="例如：我的皮肤包"></mdui-text-field>
-    <mdui-text-field id="packDesc" variant="outlined" label="包描述（可选）" placeholder="例如：收集了我的几个皮肤" style="margin-top:16px"></mdui-text-field>
+  <!-- 侧栏：皮肤包名称与导出区 -->
+  <aside class="export-column">
+  <mdui-card variant="outlined" class="card">
+    <mdui-text-field id="packName" variant="outlined" label="皮肤包名称（导出的 .mcpack 文件名）" placeholder="例如：我的皮肤包" data-i18n-label="packNameLabel" data-i18n-placeholder="packNamePlaceholder"></mdui-text-field>
+    <mdui-text-field id="packDesc" variant="outlined" label="包描述（可选）" placeholder="例如：收集了我的几个皮肤" data-i18n-label="packDescLabel" data-i18n-placeholder="packDescPlaceholder" style="margin-top:16px"></mdui-text-field>
     <div class="export-area">
       <mdui-button id="importBtn" variant="outlined" class="hidden">
-        <svg slot="icon" viewBox="0 0 24 24" fill="currentColor"><path d="M19 15h-4v3h-6v-3H5l7-7 7 7zM5 4v2h14V4z"/></svg>
-        导入皮肤包
+        <span class="material-symbols-outlined" slot="icon">upload</span>
+        <span data-i18n="importPack">导入皮肤包</span>
       </mdui-button>
       <mdui-button id="exportBtn" variant="filled" icon>
-        <svg slot="icon" viewBox="0 0 24 24" fill="currentColor"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2z"/></svg>
-        导出皮肤包
+        <span class="material-symbols-outlined" slot="icon">download</span>
+        <span data-i18n="exportPack">导出皮肤包</span>
       </mdui-button>
     </div>
   </mdui-card>
+  </aside>
+    </div>
 
-  <mdui-card variant="outlined" class="card" style="margin-top:24px;padding:8px">
-    <mdui-collapse class="about-collapse">
-      <mdui-collapse-item>
-        <mdui-button slot="header" variant="outlined" class="about-heading">
-          关于与使用说明
-          <svg slot="end-icon" viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true" style="position:absolute;right:16px"><path d="m7 10 5 5 5-5z"/></svg>
-        </mdui-button>
-        <mdui-card variant="filled" class="about-content">
-        <p>创作者：<a href="https://meowco.cn" target="_blank" rel="nofollow noopener noreferrer">Meowco</a></p>
-        <p>论坛：<a href="https://www.mcneko.com" target="_blank" rel="nofollow noopener noreferrer">www.mcneko.com</a></p>
-        <p>GitHub：<a href="https://github.com/MCNeko-Forum/skinpack" target="_blank" rel="nofollow noopener noreferrer">MCNeko-Forum/skinpack</a></p>
-        <p><strong>怎么使用</strong></p>
-        <ol>
-          <li>在预览区翻到最后一页，点加号导入皮肤图片或已有皮肤包；也可以拖放文件到页面。</li>
-          <li>需要时输入 Java 版用户名并下载皮肤，再编辑皮肤名称或纤细模型选项。</li>
-          <li>填写皮肤包名称和描述，然后点“导出皮肤包”，将生成的 .mcpack 导入 Minecraft 基岩版。</li>
-        </ol>
-        </mdui-card>
-      </mdui-collapse-item>
-    </mdui-collapse>
-  </mdui-card>
+    <!-- 网站信息与使用说明：折叠面板，结构对齐 3d-totem-generator 的 site-information -->
+    <section class="site-information" aria-labelledby="siteInfoTitle">
+      <h2 id="siteInfoTitle" data-i18n="aboutTitle">关于与使用说明</h2>
+      <div class="information-grid">
+        <details class="info-disclosure">
+          <summary><span data-i18n="aboutHeading">关于</span></summary>
+          <div class="info-body">
+            <h3 class="info-title" data-i18n="aboutHeading">关于</h3>
+            <p class="info-line"><span data-i18n="aboutCreator">创作者：</span><a href="https://meowco.cn" target="_blank" rel="nofollow noopener noreferrer">Meowco</a></p>
+            <p class="info-line"><span data-i18n="aboutForum">论坛：</span><a href="https://www.mcneko.com" target="_blank" rel="nofollow noopener noreferrer">www.mcneko.com</a></p>
+            <p class="info-line"><span data-i18n="aboutGithub">GitHub：</span><a href="https://github.com/MCNeko-Forum/skinpack" target="_blank" rel="nofollow noopener noreferrer" aria-label="打开 GitHub 仓库" data-i18n-aria-label="openGithub"><mdui-tooltip content="GitHub 仓库" data-i18n-content="openGithub">MCNeko-Forum/skinpack</mdui-tooltip></a></p>
+          </div>
+        </details>
+        <details class="info-disclosure">
+          <summary><span data-i18n="usageTitle">怎么使用</span></summary>
+          <div class="info-body">
+            <h3 class="info-title" data-i18n="usageTitle">怎么使用</h3>
+            <p class="info-line" data-i18n="usage1">在预览区翻到最后一页，点加号导入皮肤图片或已有皮肤包；也可以拖放文件到页面。</p>
+            <p class="info-line" data-i18n="usage2">需要时输入 Java 版用户名并下载皮肤，再编辑皮肤名称或纤细模型选项。</p>
+            <p class="info-line" data-i18n="usage3">基岩版（Xbox 用户名）下载依赖 GeyserMC 的数据，只有曾在基岩互通服务器出现过的玩家才能查到皮肤；查不到时会提示该玩家暂无可用皮肤。</p>
+            <p class="info-line" data-i18n="usage4">填写皮肤包名称和描述，然后点“导出皮肤包”，将生成的 .mcpack 导入 Minecraft 基岩版。</p>
+          </div>
+        </details>
+      </div>
+    </section>
+  </main>
 
-  <mdui-dialog id="delDialog" headline="删除皮肤" description="确定要删除当前皮肤吗？此操作无法撤销。">
-    <mdui-button id="delCancel" slot="action" variant="text">取消</mdui-button>
-    <mdui-button id="delConfirm" slot="action" variant="filled">删除</mdui-button>
+  <footer class="site-footer">
+    <div class="footer-links">
+      <a href="https://qm.qq.com/q/ToZtPXNRGS" target="_blank" rel="noopener noreferrer" data-i18n="qqGroup">QQ群组</a>
+      <span class="footer-sep" aria-hidden="true">|</span>
+      <a href="/tools/" data-i18n="moreTools">更多工具</a>
+    </div>
+  </footer>
+
+  <mdui-dialog id="delDialog" headline="删除皮肤" description="确定要删除当前皮肤吗？此操作无法撤销。" data-i18n-headline="deleteSkinTitle" data-i18n-description="deleteSkinDesc">
+    <mdui-button id="delCancel" slot="action" variant="text"><span data-i18n="cancel">取消</span></mdui-button>
+    <mdui-button id="delConfirm" slot="action" variant="filled"><span data-i18n="delete">删除</span></mdui-button>
   </mdui-dialog>
 
-<script>
+  <mdui-dialog id="appDialog" headline="App 内下载提示" data-i18n-headline="appDownloadTitle">
+    <p data-i18n="appDownloadDesc">当前在 App 内下载，系统会把文件名改成随机字符，后缀也可能变成 .zip 或 .bin。请在文件管理器里把刚下载的文件重命名为：</p>
+    <p><code id="appFileName" style="font-weight:600;word-break:break-all"></code></p>
+    <mdui-button id="appCopy" slot="action" variant="text"><span data-i18n="copyFileName">复制文件名</span></mdui-button>
+    <mdui-button id="appClose" slot="action" variant="filled"><span data-i18n="appDialogClose">知道了</span></mdui-button>
+  </mdui-dialog>
+
+<script type="module">
+  import { t, displayNumber, onLanguageChange, setupPageLanguage } from './static/js/i18n/i18n.js?v=2';
+
   const $ = (id) => document.getElementById(id);
   const state = { skins: [], idx: 0 }; // skins: [{ name, slim, data, url }]
+
+  // ---- 旧内核兼容（Chrome 85 / Firefox 79 起）----
+  // crypto.randomUUID 需要 Chrome 92 / Firefox 95 / Safari 15.4，旧内核手工拼 v4 UUID。
+  function newUuid() {
+    if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    bytes[6] = (bytes[6] & 0x0f) | 0x40; // version 4
+    bytes[8] = (bytes[8] & 0x3f) | 0x80; // variant 10
+    const hex = [...bytes].map(b => b.toString(16).padStart(2, '0')).join('');
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+  }
+
+  // Blob.arrayBuffer 需要 Safari 14 / Firefox 69，旧内核用 FileReader 读取。
+  function readBytes(blob) {
+    if (typeof blob.arrayBuffer === 'function') return blob.arrayBuffer().then(buf => new Uint8Array(buf));
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(new Uint8Array(reader.result));
+      reader.onerror = () => reject(reader.error || new Error('read failed'));
+      reader.readAsArrayBuffer(blob);
+    });
+  }
+
+  // createImageBitmap 需要 Safari 15，旧内核退回 <img> 解码（blob URL 不会污染画布）。
+  function decodeImage(blob) {
+    if (typeof createImageBitmap === 'function') return createImageBitmap(blob);
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(blob);
+      const img = new Image();
+      img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('image decode failed')); };
+      img.src = url;
+    });
+  }
+
+  const pageLanguage = setupPageLanguage({ titleKey: 'pageTitle', descriptionKey: 'pageDescription' });
+  // 单选菜单在选中项变化时派发 change；菜单项内部焦点元素会拦截 click。
+  const languageMenu = document.querySelector('.language-menu');
+  languageMenu?.addEventListener('change', async () => {
+    const code = languageMenu.value;
+    if (!code) return;
+    try {
+      await pageLanguage.change(code);
+    } catch (err) {
+      mdui.snackbar({ message: t('languageFailed', { reason: err.message }) });
+    }
+  });
 
   function current() { return state.skins[state.idx]; }
 
@@ -159,6 +463,12 @@
     // OrbitControls 默认已支持拖拽旋转与滚轮缩放
   }
 
+  // 只刷新随语言变化的动态文案（分页计数），不要动输入框里的内容
+  function updateCounter() {
+    const pageCount = state.skins.length + 1; // 皮肤页 + 导入页
+    $('counter').textContent = `${displayNumber(state.idx + 1)} / ${displayNumber(pageCount)}`;
+  }
+
   // addTile 作为最后一页：无皮肤时独占展示，有皮肤时翻页可见
   function render() {
     const s = current();
@@ -169,12 +479,11 @@
     if (s) {
       ensureViewer();
       skinViewer.loadSkin(s.url, { model: s.slim ? 'slim' : 'default' })
-        .catch(() => mdui.snackbar({ message: '皮肤纹理加载失败' }));
+        .catch(() => mdui.snackbar({ message: t('skinLoadFailed') }));
     }
-    const pageCount = state.skins.length + 1; // 皮肤页 + 导入页
-    $('counter').textContent = `${state.idx + 1} / ${pageCount}`;
+    updateCounter();
     // 只有一页（仅导入磁贴）时无需翻页按钮
-    const single = pageCount <= 1;
+    const single = state.skins.length + 1 <= 1;
     $('prev').style.visibility = $('next').style.visibility = single ? 'hidden' : 'visible';
     $('prev').disabled = $('next').disabled = single;
     $('delBtn').disabled = !s;
@@ -196,13 +505,13 @@
     const square = dim.w === dim.h;
     const twoToOne = dim.w === dim.h * 2 && !(dim.w === 128 && dim.h === 64);
     if (!square && !twoToOne) {
-      mdui.snackbar({ message: `${baseName} 尺寸 ${dim.w}x${dim.h} 不受支持，已跳过；仅支持正方形或 2:1 展开图（不支持 128x64）` });
+      mdui.snackbar({ message: t('unsupportedSize', { name: baseName, w: dim.w, h: dim.h }) });
       return false;
     }
     const warning = !((dim.w === 64 && [32, 64].includes(dim.h)) || (dim.w === 128 && dim.h === 128));
     const slim = await detectSlim(data);
-    if (slim) mdui.snackbar({ message: `${baseName}：已自动识别为纤细皮肤` });
-    state.skins.push({ name: baseName || `皮肤${state.skins.length + 1}`, slim, warning, data, url: URL.createObjectURL(new Blob([data], { type: 'image/png' })) });
+    if (slim) mdui.snackbar({ message: t('slimDetected', { name: baseName }) });
+    state.skins.push({ name: baseName || t('defaultSkinName', { n: state.skins.length + 1 }), slim, warning, data, url: URL.createObjectURL(new Blob([data], { type: 'image/png' })) });
     state.idx = state.skins.length - 1;
     render();
     return true;
@@ -215,14 +524,14 @@
   // 文件分发：zip→皮肤包，PNG→皮肤，其他图片→转 PNG
   async function handleFiles(files) {
     for (const file of files) {
-      const data = new Uint8Array(await file.arrayBuffer());
+      const data = await readBytes(file);
       if (data[0] === 0x50 && data[1] === 0x4b) { await importPackBytes(data, file.name); continue; } // zip 魔数 PK
       let png = data;
       const base = file.name.replace(/\.(png|jpe?g|webp|gif|bmp)$/i, '');
       // 按内容而非文件名判断格式：PNG 魔数 89 50 4E 47
       if (!(data[0] === 0x89 && data[1] === 0x50 && data[2] === 0x4e && data[3] === 0x47)) {
-        if (!file.type.startsWith('image/')) { mdui.snackbar({ message: `${file.name} 不是图片，已跳过` }); continue; }
-        mdui.snackbar({ message: `${file.name} 是 ${file.type || '其他格式'}，已自动转换为 PNG` });
+        if (!file.type.startsWith('image/')) { mdui.snackbar({ message: t('notImage', { name: file.name }) }); continue; }
+        mdui.snackbar({ message: t('convertedToPng', { name: file.name, type: file.type || t('otherFormat') }) });
         png = await toPngBytes(file);
       }
       await addSkinData(png, base);
@@ -243,13 +552,13 @@
 
   // 其他图片格式 → PNG（经 canvas 重编码，透明通道保留）
   async function toPngBytes(file) {
-    const bmp = await createImageBitmap(file);
+    const bmp = await decodeImage(file);
     const c = document.createElement('canvas');
     c.width = bmp.width; c.height = bmp.height;
     c.getContext('2d').drawImage(bmp, 0, 0);
-    bmp.close();
+    if (bmp.close) bmp.close();
     const blob = await new Promise(r => c.toBlob(r, 'image/png'));
-    return new Uint8Array(await blob.arrayBuffer());
+    return readBytes(blob);
   }
 
   function imageSize(data) {
@@ -258,34 +567,64 @@
     return { w: view.getUint32(16), h: view.getUint32(20) };
   }
 
-  // 从 Java 版用户名导入皮肤：MineTools 查 UUID（Mojang 官方 API 无 CORS）→ Crafatar 下载皮肤
+  // 下载皮肤 PNG 并校验文件签名
+  async function fetchSkinPng(url) {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(t('pngDownloadFailed', { status: res.status }));
+    const data = new Uint8Array(await res.arrayBuffer());
+    if (!(data[0] === 0x89 && data[1] === 0x50 && data[2] === 0x4e && data[3] === 0x47)) {
+      throw new Error(t('invalidPng'));
+    }
+    return data;
+  }
+
+  // Java 版：MineTools 查 UUID（Mojang 官方 API 无 CORS）→ 官方纹理地址下载
+  async function fetchJavaSkin(name) {
+    const res = await fetch(`https://api.minetools.eu/uuid/${encodeURIComponent(name)}`);
+    if (!res.ok) throw new Error(t('javaServiceUnavailable'));
+    const info = await res.json();
+    if (!info.id || info.status === 'ERR') throw new Error(t('javaUserNotFound', { name }));
+
+    const profileRes = await fetch(`https://api.minetools.eu/profile/${info.id}`);
+    if (!profileRes.ok) throw new Error(t('profileUnavailable'));
+    const profile = await profileRes.json();
+    const decoded = profile.decoded || {};
+    const textures = decoded.textures || {};
+    const textureUrl = textures.SKIN && textures.SKIN.url;
+    if (!textureUrl) throw new Error(t('javaNoSkin', { name }));
+    return fetchSkinPng(textureUrl.replace(/^http:\/\//, 'https://'));
+  }
+
+  // 基岩版：GeyserMC 用 Xbox 用户名查 xuid，再取该玩家被转换过的皮肤纹理
+  async function fetchBedrockSkin(name) {
+    const res = await fetch(`https://api.geysermc.org/v2/xbox/xuid/${encodeURIComponent(name)}`);
+    if (res.status === 503) throw new Error(t('bedrockServiceUnavailable'));
+    if (!res.ok) throw new Error(t('bedrockPlayerNotFound', { name }));
+    const { xuid } = await res.json();
+    if (!xuid) throw new Error(t('bedrockPlayerNotFound', { name }));
+
+    const skinRes = await fetch(`https://api.geysermc.org/v2/skin/${xuid}`);
+    if (!skinRes.ok) throw new Error(t('bedrockProfileUnavailable'));
+    const skin = await skinRes.json();
+    if (!skin.texture_id) throw new Error(t('bedrockNoSkin', { name }));
+    return fetchSkinPng(`https://textures.minecraft.net/texture/${skin.texture_id}`);
+  }
+
   async function fetchSkin() {
     // NFKC 规范化：全角字母/数字（如 Ｎｏｔｃｈ）自动转半角
     const name = $('mcUser').value.trim().normalize('NFKC');
-    if (!name) { mdui.snackbar({ message: '请输入 Java 版用户名' }); return; }
+    const bedrock = $('mcEdition').value === 'bedrock';
+    if (!name) {
+      mdui.snackbar({ message: t('enterUsername', { edition: bedrock ? t('editionBedrock') : t('editionJava') }) });
+      return;
+    }
     $('fetchBtn').loading = true;
     try {
-      const res = await fetch(`https://api.minetools.eu/uuid/${encodeURIComponent(name)}`);
-      if (!res.ok) throw new Error('用户名查询服务暂时不可用');
-      const info = await res.json();
-      if (!info.id || info.status === 'ERR') throw new Error(`找不到用户 ${name}`);
-
-      const profileRes = await fetch(`https://api.minetools.eu/profile/${info.id}`);
-      if (!profileRes.ok) throw new Error('无法获取该用户的皮肤资料');
-      const profile = await profileRes.json();
-      const textureUrl = profile.decoded?.textures?.SKIN?.url;
-      if (!textureUrl) throw new Error(`${name} 尚未设置 Java 版皮肤`);
-      const secureTextureUrl = textureUrl.replace(/^http:\/\//, 'https://');
-      const imgRes = await fetch(secureTextureUrl);
-      if (!imgRes.ok) throw new Error(`皮肤图片下载失败（HTTP ${imgRes.status}）`);
-      const imageData = new Uint8Array(await imgRes.arrayBuffer());
-      if (!(imageData[0] === 0x89 && imageData[1] === 0x50 && imageData[2] === 0x4e && imageData[3] === 0x47)) {
-        throw new Error('皮肤服务器返回的内容不是有效 PNG');
-      }
+      const imageData = bedrock ? await fetchBedrockSkin(name) : await fetchJavaSkin(name);
       const added = await addSkinData(imageData, name);
-      if (added) mdui.snackbar({ message: `已导入 ${name} 的皮肤` });
+      if (added) mdui.snackbar({ message: t('skinImported', { name, edition: bedrock ? t('editionBedrock') : t('editionJava') }) });
     } catch (err) {
-      mdui.snackbar({ message: err.message || '导入失败，请检查网络' });
+      mdui.snackbar({ message: err.message || t('importFailedNetwork') });
     } finally {
       $('fetchBtn').loading = false;
     }
@@ -293,17 +632,23 @@
   $('fetchBtn').onclick = fetchSkin;
   $('mcUser').addEventListener('keydown', (e) => { if (e.key === 'Enter') fetchSkin(); });
 
+  // 用户名输入框占位随版本切换（同时也是语言切换时刷新的动态文案）
+  function syncUsernamePlaceholder() {
+    $('mcUser').placeholder = $('mcEdition').value === 'bedrock' ? t('usernamePlaceholderBedrock') : t('usernamePlaceholderJava');
+  }
+  $('mcEdition').addEventListener('change', syncUsernamePlaceholder);
+
   // 纤细模型启发式识别：纤细手臂宽 3px（经典为 4px），
   // 其右臂顶/底面纹理在 (50,16)-(52,20) 区域留空 → 全透明即判定纤细。
   // ponytail: 仅检测这一个矩形，极端手绘皮肤可能误判，用户可用开关手动纠正。
   const detectCanvas = document.createElement('canvas');
   async function detectSlim(data) {
-    const bmp = await createImageBitmap(new Blob([data], { type: 'image/png' }));
+    const bmp = await decodeImage(new Blob([data], { type: 'image/png' }));
     detectCanvas.width = bmp.width; detectCanvas.height = bmp.height;
     const ctx = detectCanvas.getContext('2d', { willReadFrequently: true });
     ctx.clearRect(0, 0, detectCanvas.width, detectCanvas.height);
     ctx.drawImage(bmp, 0, 0);
-    bmp.close();
+    if (bmp.close) bmp.close();
     const s = detectCanvas.width / 64;
     const px = ctx.getImageData(50 * s, 16 * s, 2 * s, 4 * s).data;
     for (let i = 3; i < px.length; i += 4) if (px[i] !== 0) return false; // 有不透明像素 → 经典
@@ -324,18 +669,54 @@
     render();
   };
 
+  // Android WebView（套壳 App）的下载由宿主 App 处理，blob 地址拿不到 download 属性里的文件名，
+  // 只能按 MIME 猜后缀，因此导出后要提示用户手动重命名。
+  function inAppWebView() {
+    const ua = navigator.userAgent;
+    return /Android/i.test(ua) && (/;\s*wv\)/i.test(ua) || (typeof navigator.canShare !== 'function' && 'ontouchstart' in window));
+  }
+
+  function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text).then(() => true, () => legacyCopy(text));
+    }
+    return Promise.resolve(legacyCopy(text));
+  }
+
+  function legacyCopy(text) {
+    try {
+      const area = document.createElement('textarea');
+      area.value = text;
+      area.setAttribute('readonly', '');
+      area.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+      document.body.appendChild(area);
+      area.select();
+      const ok = document.execCommand('copy');
+      document.body.removeChild(area);
+      return ok;
+    } catch {
+      return false;
+    }
+  }
+
+  $('appClose').onclick = () => { $('appDialog').open = false; };
+  $('appCopy').onclick = async () => {
+    const ok = await copyText($('appFileName').textContent);
+    mdui.snackbar({ message: t(ok ? 'fileNameCopied' : 'copyFailed') });
+  };
+
   // 导出 .mcpack
   $('exportBtn').onclick = async () => {
-    if (!state.skins.length) { mdui.snackbar({ message: '请先添加至少一张皮肤' }); return; }
-    const packName = $('packName').value.trim() || 'Neko皮肤包';
+    if (!state.skins.length) { mdui.snackbar({ message: t('addSkinFirst') }); return; }
+    const packName = $('packName').value.trim() || t('defaultPackName');
     $('packName').value = packName;
     const loc = packName.replace(/[^A-Za-z0-9_]/g, '_') || 'Neko_skin_pack';
 
     const desc = [$('packDesc').value.trim(), '皮肤由 www.mcneko.com/tools/skinpack 生成'].filter(Boolean).join('\n');
     const manifest = {
       format_version: 2,
-      header: { name: packName, description: desc, uuid: crypto.randomUUID(), version: [1, 0, 0] },
-      modules: [{ type: 'skin_pack', uuid: crypto.randomUUID(), version: [1, 0, 0] }],
+      header: { name: packName, description: desc, uuid: newUuid(), version: [1, 0, 0] },
+      modules: [{ type: 'skin_pack', uuid: newUuid(), version: [1, 0, 0] }],
     };
     const skins = {
       skins: state.skins.map((s, i) => ({
@@ -347,7 +728,7 @@
       serialize_name: loc,
       localization_name: loc,
     };
-    const langLine = (lang) =>
+    const langLine = () =>
       `skinpack.${loc}=${packName}\n` + state.skins.map((s, i) => `skin.${loc}.skin_${i + 1}=${s.name || `Skin ${i + 1}`}`).join('\n') + '\n';
 
     const enc = new TextEncoder();
@@ -359,22 +740,29 @@
       { name: 'texts/zh_CN.lang', data: enc.encode(langLine()) },
       { name: 'pack_icon.png', data: new Uint8Array(await (await fetch('./static/pack_icon.png')).arrayBuffer()) },
     ];
-    const mcpack = new File([createZip(files)], `${packName}.mcpack`, { type: 'application/octet-stream' });
+    const fileName = `${packName}.mcpack`;
+    // 用 application/zip：套壳 App 下载时按 MIME 猜后缀，octet-stream 会变成 .bin
+    const mcpack = new File([createZip(files)], fileName, { type: 'application/zip' });
     // 移动端优先系统分享（保留 .mcpack 文件名不被改成 .zip）；失败则回退下载
     if ('ontouchstart' in window && navigator.canShare && navigator.canShare({ files: [mcpack] })) {
       try {
         await navigator.share({ files: [mcpack], title: packName });
-        mdui.snackbar({ message: '已通过系统分享导出，可选择"存储到文件"或直接发给 Minecraft' });
+        mdui.snackbar({ message: t('sharedExport') });
         return;
       } catch (err) {
         if (err.name === 'AbortError') return; // 用户取消
         // 分享不可用（如微信内置浏览器），继续走下载
       }
     }
-    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(mcpack), download: `${packName}.mcpack` });
+    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(mcpack), download: fileName });
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-    mdui.snackbar({ message: `已导出 ${packName}.mcpack，若文件名变成 .zip 请手动改回` });
+    if (inAppWebView()) {
+      $('appFileName').textContent = fileName;
+      $('appDialog').open = true;
+    } else {
+      mdui.snackbar({ message: t('exported', { name: packName }) });
+    }
   };
 
   // 导入皮肤包：解析 zip → manifest / skins.json / 语言文件 / PNG 重建列表
@@ -398,20 +786,26 @@
         const blob = new Blob([data], { type: 'image/png' });
         const dim = imageSize(data);
         const warning = !((dim.w === 64 && [32, 64].includes(dim.h)) || (dim.w === 128 && dim.h === 128));
-        return [{ name: names[sk.localization_name] || `皮肤${offset + i + 1}`, slim: sk.geometry === 'geometry.humanoid.customSlim', warning, data: new Uint8Array(data), url: URL.createObjectURL(blob) }];
+        return [{ name: names[sk.localization_name] || t('defaultSkinName', { n: offset + i + 1 }), slim: sk.geometry === 'geometry.humanoid.customSlim', warning, data: new Uint8Array(data), url: URL.createObjectURL(blob) }];
       });
       state.skins.push(...added);
-      if (!$('packName').value.trim()) $('packName').value = manifest.header?.name || '';
-      if (!$('packDesc').value.trim()) $('packDesc').value = (manifest.header?.description || '').replace(/\n?皮肤由 www\.mcneko\.com\/tools\/skinpack 生成\s*/, '').trim();
+      const header = manifest.header || {};
+      if (!$('packName').value.trim()) $('packName').value = header.name || '';
+      if (!$('packDesc').value.trim()) $('packDesc').value = (header.description || '').replace(/\n?皮肤由 www\.mcneko\.com\/tools\/skinpack 生成\s*/, '').trim();
       state.idx = state.skins.length - added.length; // 定位到新导入的第一张
       render();
-      mdui.snackbar({ message: `已导入 ${added.length} 张皮肤（共 ${state.skins.length} 张）` });
+      mdui.snackbar({ message: t('packImported', { n: added.length, total: state.skins.length }) });
     } catch (err) {
-      mdui.snackbar({ message: `导入失败：${filename} ` + (err.message || '无法解析该文件') });
+      mdui.snackbar({ message: t('packImportFailed', { name: filename, reason: err.message || t('unparsable') }) });
     }
   }
 
+  // 语言切换后只刷新动态文案（计数、占位符）；静态文案由 i18n 自动刷新，
+  // 这里不再调用 render()，避免把用户正在输入的皮肤名等表单内容重置掉
+  onLanguageChange(() => { syncUsernamePlaceholder(); updateCounter(); });
+  syncUsernamePlaceholder();
   render();
+  pageLanguage.ready.then(() => { syncUsernamePlaceholder(); updateCounter(); }).catch(() => {});
 </script>
 </body>
 </html>

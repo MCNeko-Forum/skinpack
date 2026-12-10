@@ -1,0 +1,359 @@
+// 轻量 i18n：语言清单、浏览器语言匹配、词典按需加载、静态文案绑定。
+// 词条放在 ./<code>.json；新增语言时同时更新 locales、菜单项与词典文件。
+
+// 简体文言不单独维护词典：加载语言资源时把 lzh.json 逐字转换为简体。
+import { toSimplified } from './simplified.js';
+const derivedLanguages = { lzh_hans: 'lzh' };
+export const sourceLanguage = code => derivedLanguages[code] || code;
+
+let language = 'zh_hans';
+const dictionaries = new Map();
+const bindings = new WeakMap();
+const targets = new Set();
+const languageListeners = new Set();
+// WeakRef 需要 Chromium 84+/Firefox 79+/Safari 14.1+；旧内核退回强引用，
+// 只在切语言时多遍历一些已离屏的节点，功能与文案不受影响。
+const Ref = typeof WeakRef === 'function' ? WeakRef : class { constructor(value) { this.value = value; } deref() { return this.value; } };
+const locales = {
+  zh_hans: 'zh-CN',
+  zh_meme: 'zh-CN',
+  zh_hant: 'zh-TW',
+  yue: 'yue-Hant-HK',
+  lzh: 'lzh-Hant',
+  lzh_hans: 'lzh-Hans',
+  ja: 'ja-JP',
+  ja_cn: 'ja-CN',
+  ko: 'ko-KR',
+  en_us: 'en-US',
+  ru: 'ru-RU',
+  id: 'id-ID',
+  de: 'de-DE',
+};
+let loading = 0;
+const hasOwn = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
+export const locale = () => locales[language];
+export const currentLanguage = () => language;
+export const isLanguage = code => hasOwn(locales, code);
+
+// 文言文界面数字统一用汉字：〇一二三四五六七八九十百千萬億，十进位数按「十百千萬」逐级组合。
+// 只做展示层转换，计算、比较、存储仍用阿拉伯数字，避免把数值语义也改掉。
+const DIGITS = ['〇', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
+const UNITS = ['', '十', '百', '千'];
+const GROUPS = ['', '萬', '億'];
+// 四位一节的传统中文计数：1234 → 一千二百三十四，12345 → 一萬二千三百四十五。
+function hanGroup(value, leading) {
+  const digits = [];
+  while (value > 0) { digits.push(value % 10); value = Math.floor(value / 10); }
+  const highest = digits.length - 1;
+  let result = '', pending = false;
+  for (let unit = highest; unit >= 0; unit--) {
+    const digit = digits[unit];
+    if (digit) {
+      // 连续的零只读一个「〇」，如 1005 → 一千〇五；末尾的零不读，如 100 → 一百。
+      if (pending) { result += '〇'; pending = false; }
+      const omitOne = leading && digit === 1 && unit === 1 && unit === highest;
+      result += omitOne ? '十' : `${DIGITS[digit]}${UNITS[unit]}`;
+    } else if (digits.slice(0, unit).some(d => d)) pending = true;
+  }
+  return result;
+}
+function hanNumber(value) {
+  if (!Number.isFinite(value)) return String(value);
+  const negative = value < 0;
+  const integer = Math.floor(Math.abs(value));
+  if (integer === 0) return `${negative ? '負' : ''}〇`;
+  const sections = [];
+  let rest = integer;
+  while (rest > 0) { sections.push(rest % 10000); rest = Math.floor(rest / 10000); }
+  let result = '', pending = false;
+  for (let group = sections.length - 1; group >= 0; group--) {
+    const section = sections[group];
+    if (section) {
+      const leading = !result;
+      if (pending || (result && section < 1000)) { result += '〇'; pending = false; }
+      result += hanGroup(section, leading) + GROUPS[group];
+    } else if (result) pending = true;
+  }
+  return `${negative ? '負' : ''}${result}`;
+}
+// 十进制小数位按逐位读，百分号之类的单位后缀由调用方保留。
+function hanDecimal(value) {
+  const text = String(value);
+  const match = /^(-?)(\d+)(?:\.(\d+))?$/.exec(text);
+  if (!match) return text;
+  const [, sign, integer, fraction] = match;
+  let result = hanNumber(Number(integer));
+  if (fraction) result += '·' + [...fraction].map(d => DIGITS[Number(d)]).join('');
+  return `${sign === '-' ? '負' : ''}${result}`;
+}
+// 界面数字的唯一出口：文言文转汉字，其他语言保持原样。
+export function displayNumber(value) {
+  if (language !== 'lzh' && language !== 'lzh_hans') return String(value);
+  const text = String(value);
+  if (!/^-?\d+(\.\d+)?$/.test(text)) return text;
+  return hanDecimal(Number(text));
+}
+
+export function matchLanguage(tags) {
+  for (const tag of tags || []) {
+    const [languageTag, ...rest] = String(tag).toLowerCase().split('-').filter(Boolean);
+    if (languageTag === 'yue' || (languageTag === 'zh' && rest.includes('yue'))) return 'yue';
+    if (languageTag === 'zh' && rest.includes('meme')) return 'zh_meme';
+    if (languageTag === 'ja') return 'ja';
+    if (languageTag === 'ko') return 'ko';
+    if (languageTag === 'en') return 'en_us';
+    if (languageTag === 'ru') return 'ru';
+    if (languageTag === 'de') return 'de';
+    if (languageTag === 'id' || languageTag === 'in') return 'id';
+    if (languageTag === 'zh') return rest.includes('hant') || rest.some(part => ['tw', 'hk', 'mo'].includes(part)) ? 'zh_hant' : 'zh_hans';
+  }
+  return 'en_us';
+}
+
+// URL 参数 lang 的语言标识：既接受词典代码（en_us / zh_hant），也接受常见标签（en、en-US、zh-Hans）。
+// 无法识别的值返回空串，交回 Cookie / 浏览器语言处理，避免把 lang=xx 强制成英文。
+const languageParamHeads = ['zh', 'yue', 'lzh', 'ja', 'ko', 'en', 'ru', 'id', 'in', 'de'];
+export function matchLanguageParam(value) {
+  const tag = String(value || '').trim().toLowerCase().replace(/_/g, '-');
+  if (!tag) return '';
+  const head = tag.split('-')[0];
+  if (!languageParamHeads.includes(head)) return '';
+  if (head === 'lzh') return tag.includes('hans') || tag.includes('cn') || tag.includes('sg') ? 'lzh_hans' : 'lzh';
+  if (head === 'ja') return tag === 'ja-cn' ? 'ja_cn' : 'ja';
+  return matchLanguage([tag]);
+}
+
+export function t(key, params = {}) {
+  // 翻译资源只影响文案：缺键时依次回退到简体中文词典、键名本身，
+  // 缺参数时保留 {name} 占位，任何情况都不抛错。
+  const dictionary = dictionaries.get(language);
+  let text = dictionary ? dictionary[key] : undefined;
+  if (typeof text !== 'string') {
+    const fallback = dictionaries.get('zh_hans');
+    text = fallback ? fallback[key] : undefined;
+  }
+  if (typeof text !== 'string') text = key;
+  return text.replace(/\{(\w+)\}/g, (match, name) => {
+    if (!(name in params)) return match;
+    const value = params[name];
+    return typeof value === 'number' ? displayNumber(value) : String(value);
+  });
+}
+
+export function installDictionary(code, dictionary) { dictionaries.set(code, dictionary); }
+
+export function bind(element, property, value) {
+  let properties = bindings.get(element);
+  if (!properties) { bindings.set(element, properties = new Map()); targets.add(new Ref(element)); }
+  properties.set(property, value);
+  const text = value();
+  if (property.startsWith('aria-')) element.setAttribute(property, text);
+  else element[property] = text;
+  // MDUI select 收起态文案在 Lit render() 里一次性读取 menu-item 内容，
+  // 只改 light DOM 不会触发重绘，因此要主动刷新宿主。
+  const select = element.closest('mdui-select');
+  if (select && typeof select.requestUpdate === 'function') select.requestUpdate();
+  return text;
+}
+
+export function refreshTranslations() {
+  for (const target of targets) {
+    const element = target.deref();
+    if (!element) { targets.delete(target); continue; }
+    for (const [property, value] of bindings.get(element)) {
+      // 单个绑定取值失败只跳过该绑定，不能中断整轮语言切换。
+      try { bind(element, property, value); } catch {}
+    }
+  }
+}
+
+export function onLanguageChange(listener) {
+  languageListeners.add(listener);
+  return () => languageListeners.delete(listener);
+}
+
+async function loadDictionary(code) {
+  const response = await fetch(new URL(`./${sourceLanguage(code)}.json`, import.meta.url));
+  if (!response.ok) throw new Error(`language ${code}: HTTP ${response.status}`);
+  const raw = await response.json();
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new Error(`language ${code}: invalid dictionary`);
+  }
+  if (!derivedLanguages[code]) return raw;
+  return Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, typeof v === 'string' ? toSimplified(v) : v]));
+}
+
+export async function setLanguage(code) {
+  if (!hasOwn(locales, code)) throw new Error(`Unsupported language: ${code}`);
+  const ticket = ++loading;
+  const dictionary = dictionaries.get(code) || await loadDictionary(code);
+  if (ticket !== loading) return false;
+  installDictionary(code, dictionary);
+  language = code;
+  refreshTranslations();
+  // 自己拼字符串的视图拿不到绑定刷新，靠这个回调重新渲染。
+  for (const listener of languageListeners) { try { listener(code); } catch {} }
+  return true;
+}
+
+// 把页面里 data-i18n / data-i18n-aria-label 等静态文案接到当前词典。
+export function bindStaticText(root = document) {
+  for (const element of root.querySelectorAll('[data-i18n]')) {
+    bind(element, 'textContent', () => t(element.dataset.i18n));
+  }
+  for (const property of ['aria-label', 'content', 'label', 'headline', 'placeholder', 'description']) {
+    for (const element of root.querySelectorAll(`[data-i18n-${property}]`)) {
+      bind(element, property, () => t(element.getAttribute(`data-i18n-${property}`)));
+    }
+  }
+}
+
+const languageNameKeys = { zh_hans: 'hans', zh_meme: 'meme', zh_hant: 'hant', yue: 'yue', lzh: 'lzh', ja: 'ja', ja_cn: 'ja_cn', ko: 'ko', en_us: 'en_us', ru: 'ru', id: 'id', de: 'de' };
+// 简体文言没有独立词条名，菜单里直接用固定名称，其余语言取当前词典的语言名。
+const languageLabel = () => language === 'lzh_hans' ? '简体文言' : t(languageNameKeys[language] || 'hans');
+
+export function updateLanguageMenu() {
+  const trigger = document.querySelector('.language-dropdown [slot="trigger"]');
+  if (trigger) {
+    const tooltip = trigger.querySelector('mdui-tooltip');
+    if (tooltip) bind(tooltip, 'content', () => t('language', { name: languageLabel() }));
+    bind(trigger, 'aria-label', () => t('language', { name: languageLabel() }));
+  }
+  const menu = document.querySelector('.language-menu');
+  if (menu && menu.value !== language) menu.value = language;
+  for (const item of document.querySelectorAll('.language-menu mdui-menu-item')) {
+    item.selected = item.value === language;
+  }
+}
+
+export function updatePageMeta(titleKey, descriptionKey) {
+  document.documentElement.lang = locales[language];
+  // 界面像素字体按语言的区域字形切换，与参考项目一致。
+  document.documentElement.dataset.fontLang = isLanguage(language) ? language : '';
+  // 标题结尾与壁纸生成器保持一致，统一带上站点署名后缀。
+  if (titleKey) document.title = `${t(titleKey)} - Minecraft(我的世界)MCNeko中文论坛`;
+  if (descriptionKey) {
+    const description = document.querySelector('meta[name="description"]');
+    if (description) description.content = t(descriptionKey);
+  }
+}
+
+// ---- 页面语言初始化：语言 Cookie、语言菜单、标题与描述 ----
+// 同一域名（host）下的工具共用一份语言记录：Path=/ 且不带 Domain（host-only），
+// 当前主机名所有路径都能读取，不同子域之间互不干扰。
+const LANGUAGE_COOKIE = 'mcnekoLanguage';
+const LANGUAGE_COOKIE_SECONDS = 60 * 60 * 24 * 365;
+// 迁移用：兼容各工具历史上各自的 Cookie 名，老用户保留此前选过的语言。
+const LEGACY_LANGUAGE_COOKIES = ['wallpaperLanguage', 'achievementLanguage', 'langKeyLanguage', 'skinpackLanguage'];
+
+function readLanguageCookie() {
+  try {
+    const cookies = document.cookie.split('; ');
+    const valueOf = name => {
+      const part = cookies.find(item => item.startsWith(`${name}=`));
+      try { return part ? decodeURIComponent(part.slice(name.length + 1)) : ''; } catch { return ''; }
+    };
+    const shared = valueOf(LANGUAGE_COOKIE);
+    if (isLanguage(shared)) return shared;
+    for (const name of LEGACY_LANGUAGE_COOKIES) {
+      const code = valueOf(name);
+      if (isLanguage(code)) {
+        // 提升到共享 Cookie，让同域名下其它工具也能沿用此前的选择。
+        try { saveLanguageCookie(code); } catch {}
+        return code;
+      }
+    }
+    return '';
+  } catch {
+    return '';
+  }
+}
+
+// 切换语言时借 localStorage 的 storage 事件即时广播给同源其它标签页；
+// 页面重新可见/获焦时再重读共享 Cookie 兜底（Cookie 本身没有变更事件）。
+// Chrome 85 / Firefox 79 / Safari 14.1 均支持。
+const LANGUAGE_SYNC_KEY = 'mcnekoLanguageSync';
+let sharedLanguageBaseline = '';
+
+function saveLanguageCookie(code) {
+  document.cookie = `${LANGUAGE_COOKIE}=${encodeURIComponent(code)}; Max-Age=${LANGUAGE_COOKIE_SECONDS}; Path=/; SameSite=Lax; Secure`;
+  sharedLanguageBaseline = code;
+  try { localStorage.setItem(LANGUAGE_SYNC_KEY, `${code}:${Date.now()}`); } catch {}
+}
+
+// 跟随其它标签页的切换：apply 只刷新本页文案/URL/菜单/元信息，
+// 不能再写 Cookie 或广播，否则会在同源标签页之间来回弹。
+function watchSharedLanguage(apply) {
+  sharedLanguageBaseline = readLanguageCookie();
+  const follow = code => {
+    if (!isLanguage(code) || code === currentLanguage()) return;
+    sharedLanguageBaseline = code;
+    Promise.resolve(apply(code)).catch(() => {});
+  };
+  window.addEventListener('storage', event => {
+    if (event.key === LANGUAGE_SYNC_KEY && event.newValue) follow(String(event.newValue).split(':')[0]);
+  });
+  const recheck = () => {
+    const code = readLanguageCookie();
+    if (code && code !== sharedLanguageBaseline) follow(code);
+  };
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) recheck(); });
+  window.addEventListener('focus', recheck);
+}
+
+// ?lang= 是分享链接级的临时覆盖，优先级高于 Cookie；不写 Cookie，避免污染用户自己的选择。
+function readLanguageParam() {
+  try {
+    return matchLanguageParam(new URL(window.location.href).searchParams.get('lang'));
+  } catch {
+    return '';
+  }
+}
+
+// 首屏自动识别与切换语言后都把当前语言写回 lang 参数，复制地址即可分享同一语言。
+function saveLanguageParam(code) {
+  try {
+    const url = new URL(window.location.href);
+    url.searchParams.set('lang', code);
+    window.history.replaceState(window.history.state, '', url);
+  } catch {}
+}
+
+export function setupPageLanguage({ titleKey = '', descriptionKey = '' } = {}) {
+  const change = async code => {
+    if (code === language) return true;
+    const changed = await setLanguage(code);
+    if (changed === false) return false;
+    saveLanguageCookie(code);
+    saveLanguageParam(code);
+    updateLanguageMenu();
+    updatePageMeta(titleKey, descriptionKey);
+    return true;
+  };
+  const ready = (async () => {
+    const preferred = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || ''];
+    const initial = readLanguageParam() || readLanguageCookie() || matchLanguage(preferred);
+    try {
+      await setLanguage(initial);
+    } catch {
+      // 语言资源只影响文案：首选语言加载失败就退回简体中文，仍失败也继续渲染。
+      try { await setLanguage('zh_hans'); } catch {}
+    }
+    bindStaticText();
+    updateLanguageMenu();
+    updatePageMeta(titleKey, descriptionKey);
+    // 自动识别（Cookie / 浏览器语言）的结果也回填到地址栏，链接里始终带 lang。
+    saveLanguageParam(language);
+    // 跟随其它标签页的切换：setLanguage 内部已刷新所有绑定文案，这里只补齐 URL、菜单与元信息。
+    // 不回写 Cookie/广播，避免在同源标签页之间来回弹。
+    const follow = async code => {
+      const changed = await setLanguage(code);
+      if (changed === false) return;
+      saveLanguageParam(code);
+      updateLanguageMenu();
+      updatePageMeta(titleKey, descriptionKey);
+    };
+    watchSharedLanguage(follow);
+  })();
+  return { ready, change };
+}

@@ -19,4 +19,4 @@ https.createServer(opts, (req, res) => {
     res.writeHead(200, { 'Content-Type': types[path.extname(file)] || 'application/octet-stream' });
     res.end(data);
   });
-}).listen(8443, () => console.log('https://localhost:8443'));
+}).listen(8989, () => console.log('https://localhost:8989'));

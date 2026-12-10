@@ -1,4 +1,4 @@
-# 我的世界基岩版皮肤包创建器
+﻿# 我的世界基岩版皮肤包创建器
 
 一个纯前端的《我的世界》基岩版皮肤包创建工具：在浏览器里预览皮肤、管理皮肤列表，一键导出为游戏可直接导入的 `.mcpack` 皮肤包，无需安装任何程序。
 
@@ -21,7 +21,7 @@
 ## 本地开发
 
 ```powershell
-node serve.mjs   # 启动 https://localhost:8443（需本地 SSL 证书）
+node serve.mjs   # 启动 https://localhost:8989（需本地 SSL 证书）
 node test-zip.mjs # 运行 zip 生成器自检测试
 ```
 
