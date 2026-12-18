@@ -2,6 +2,8 @@
 
 [English](../README.md) | [简体中文](README_ZH_HANS.md) | [梗体中文](README_ZH_MEME.md) | [繁體中文](README_ZH_HANT.md) | [粵語](README_YUE.md) | **日本語** | [한국어](README_KO.md) | [Русский](README_RU.md) | [Bahasa Indonesia](README_ID.md) | [Deutsch](README_DE.md)
 
+**オンラインデモ**：<https://www.mcneko.com/tools/skinpack/>
+
 純フロントエンドの Minecraft 統合版スキンパック作成ツール：ブラウザ上でスキンをプレビューし、スキン一覧を管理し、ゲームにそのままインポートできる `.mcpack` スキンパックをワンクリックでエクスポートできます。インストールは不要です。
 
 ## 機能

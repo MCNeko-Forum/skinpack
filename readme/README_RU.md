@@ -2,6 +2,8 @@
 
 [English](../README.md) | [简体中文](README_ZH_HANS.md) | [梗体中文](README_ZH_MEME.md) | [繁體中文](README_ZH_HANT.md) | [粵語](README_YUE.md) | [日本語](README_JA.md) | [한국어](README_KO.md) | **Русский** | [Bahasa Indonesia](README_ID.md) | [Deutsch](README_DE.md)
 
+**Онлайн-демо**: <https://www.mcneko.com/tools/skinpack/>
+
 Чисто фронтенд-инструмент для создания наборов скинов Minecraft Bedrock Edition: просматривайте скины в браузере, управляйте списком скинов и одним нажатием экспортируйте набор `.mcpack`, готовый к импорту в игру — без установки каких-либо программ.
 
 ## Возможности

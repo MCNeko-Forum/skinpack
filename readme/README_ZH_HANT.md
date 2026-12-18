@@ -2,6 +2,8 @@
 
 [English](../README.md) | [简体中文](README_ZH_HANS.md) | [梗体中文](README_ZH_MEME.md) | **繁體中文** | [粵語](README_YUE.md) | [日本語](README_JA.md) | [한국어](README_KO.md) | [Русский](README_RU.md) | [Bahasa Indonesia](README_ID.md) | [Deutsch](README_DE.md)
 
+**線上使用**：<https://www.mcneko.com/tools/skinpack/>
+
 一個純前端的《當個創世神》基岩版皮膚包製作工具：在瀏覽器中預覽皮膚、管理皮膚列表，一鍵匯出為遊戲可直接匯入的 `.mcpack` 皮膚包，無需安裝任何程式。
 
 ## 功能特色

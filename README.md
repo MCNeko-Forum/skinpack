@@ -2,6 +2,8 @@
 
 **English** | [简体中文](readme/README_ZH_HANS.md) | [梗体中文](readme/README_ZH_MEME.md) | [繁體中文](readme/README_ZH_HANT.md) | [粵語](readme/README_YUE.md) | [日本語](readme/README_JA.md) | [한국어](readme/README_KO.md) | [Русский](readme/README_RU.md) | [Bahasa Indonesia](readme/README_ID.md) | [Deutsch](readme/README_DE.md)
 
+**Online demo**: <https://www.mcneko.com/tools/skinpack/>
+
 A pure frontend Minecraft Bedrock Edition skin pack creation tool: preview skins in your browser, manage the skin list, and export a `.mcpack` skin pack ready to import into the game with one click — no installation required.
 
 ## Features
