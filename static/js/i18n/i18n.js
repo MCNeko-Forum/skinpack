@@ -22,7 +22,6 @@ const locales = {
   lzh: 'lzh-Hant',
   lzh_hans: 'lzh-Hans',
   ja: 'ja-JP',
-  ja_cn: 'ja-CN',
   ko: 'ko-KR',
   en_us: 'en-US',
   ru: 'ru-RU',
@@ -119,7 +118,7 @@ export function matchLanguageParam(value) {
   const head = tag.split('-')[0];
   if (!languageParamHeads.includes(head)) return '';
   if (head === 'lzh') return tag.includes('hans') || tag.includes('cn') || tag.includes('sg') ? 'lzh_hans' : 'lzh';
-  if (head === 'ja') return tag === 'ja-cn' ? 'ja_cn' : 'ja';
+  if (head === 'ja') return 'ja';
   return matchLanguage([tag]);
 }
 
@@ -196,10 +195,14 @@ export async function setLanguage(code) {
   return true;
 }
 
-// 把页面里 data-i18n / data-i18n-aria-label 等静态文案接到当前词典。
+// 把页面里 data-i18n / data-i18n-html / data-i18n-aria-label 等静态文案接到当前词典。
 export function bindStaticText(root = document) {
   for (const element of root.querySelectorAll('[data-i18n]')) {
     bind(element, 'textContent', () => t(element.dataset.i18n));
+  }
+  // 含标签的文案（例如页脚署名里的链接）按 HTML 写入，避免显示成纯文本
+  for (const element of root.querySelectorAll('[data-i18n-html]')) {
+    bind(element, 'innerHTML', () => t(element.dataset.i18nHtml));
   }
   for (const property of ['aria-label', 'content', 'label', 'headline', 'placeholder', 'description']) {
     for (const element of root.querySelectorAll(`[data-i18n-${property}]`)) {
@@ -208,7 +211,7 @@ export function bindStaticText(root = document) {
   }
 }
 
-const languageNameKeys = { zh_hans: 'hans', zh_meme: 'meme', zh_hant: 'hant', yue: 'yue', lzh: 'lzh', ja: 'ja', ja_cn: 'ja_cn', ko: 'ko', en_us: 'en_us', ru: 'ru', id: 'id', de: 'de' };
+const languageNameKeys = { zh_hans: 'hans', zh_meme: 'meme', zh_hant: 'hant', yue: 'yue', lzh: 'lzh', ja: 'ja', ko: 'ko', en_us: 'en_us', ru: 'ru', id: 'id', de: 'de' };
 // 简体文言没有独立词条名，菜单里直接用固定名称，其余语言取当前词典的语言名。
 const languageLabel = () => language === 'lzh_hans' ? '简体文言' : t(languageNameKeys[language] || 'hans');
 
@@ -226,15 +229,48 @@ export function updateLanguageMenu() {
   }
 }
 
+// Open Graph 的 og:locale 取值，与壁纸生成器的 SEO 规则一致
+const OG_LOCALES = {
+  zh_hans: 'zh_CN', zh_meme: 'zh_CN', zh_hant: 'zh_TW', yue: 'yue_HK',
+  lzh: 'lzh', lzh_hans: 'lzh_Hans', ja: 'ja_JP', ko: 'ko_KR',
+  en_us: 'en_US', ru: 'ru_RU', id: 'id_ID', de: 'de_DE'
+};
+
+function setMetaContent(selector, value) {
+  if (typeof value !== 'string' || value === '') return;
+  const element = document.querySelector(selector);
+  if (element) element.setAttribute('content', value);
+}
+
 export function updatePageMeta(titleKey, descriptionKey) {
   document.documentElement.lang = locales[language];
   // 界面像素字体按语言的区域字形切换，与参考项目一致。
   document.documentElement.dataset.fontLang = isLanguage(language) ? language : '';
   // 标题结尾与壁纸生成器保持一致，统一带上站点署名后缀。
-  if (titleKey) document.title = `${t(titleKey)} - Minecraft(我的世界)MCNeko中文论坛`;
-  if (descriptionKey) {
-    const description = document.querySelector('meta[name="description"]');
-    if (description) description.content = t(descriptionKey);
+  const title = titleKey ? `${t(titleKey)} - Minecraft(我的世界)MCNeko中文论坛` : '';
+  const description = descriptionKey ? t(descriptionKey) : '';
+  if (title) {
+    document.title = title;
+    setMetaContent('meta[property="og:title"]', title);
+    setMetaContent('meta[name="twitter:title"]', title);
+  }
+  if (description) {
+    setMetaContent('meta[name="description"]', description);
+    setMetaContent('meta[property="og:description"]', description);
+    setMetaContent('meta[name="twitter:description"]', description);
+  }
+  // 整组 SEO 元信息随语言同步，结构对齐壁纸生成器 / 成就生成器
+  setMetaContent('meta[name="keywords"]', t('metaKeywords'));
+  setMetaContent('meta[property="og:site_name"]', t('appTitle'));
+  setMetaContent('meta[property="og:locale"]', OG_LOCALES[language]);
+  const structured = document.getElementById('structuredData');
+  if (structured) {
+    try {
+      const data = JSON.parse(structured.textContent);
+      data.name = t('appTitle');
+      if (description) data.description = description;
+      structured.textContent = JSON.stringify(data);
+    } catch { /* JSON-LD 解析失败时保留静态内容 */ }
   }
 }
 
